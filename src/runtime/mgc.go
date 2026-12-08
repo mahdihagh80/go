@@ -828,6 +828,14 @@ func gcStart(trigger gcTrigger) {
 	work.pauseNS = 0
 	work.mode = mode
 
+	// Drop the central waitingG cache and defer pool while the world
+	// is still running. clearpools drops them again once the world is
+	// stopped, but by then it only finds what was released in between.
+	// These lists have no size limit and dropping them takes time
+	// linear in their length, so leaving it all to clearpools makes
+	// the pause grow with them.
+	clearCentralCaches()
+
 	now := nanotime()
 	work.tSweepTerm = now
 	var stw worldStop
@@ -2215,31 +2223,43 @@ func clearpools() {
 		atomicstorep(p, nil)
 	}
 
-	// Clear central waitingG cache.
-	// Leave per-P caches alone, they have strictly bounded size.
-	// Disconnect cached list before dropping it on the floor,
-	// so that a dangling ref to one entry does not pin all of them.
+	// Clear what reached the central waitingG cache and defer pool
+	// since gcStart cleared them, just before stopping the world.
+	clearCentralCaches()
+}
+
+// clearCentralCaches drops the central waitingG cache and the central
+// defer pool, so that the GC cycle that is about to start can free
+// their entries. The per-P caches are left alone, they have strictly
+// bounded size.
+//
+// The world does not have to be stopped. Each list is detached under
+// its lock, after which only the caller can reach it, and is walked
+// only then. The caller must make sure that the GC cannot start
+// marking before clearCentralCaches returns.
+func clearCentralCaches() {
 	lock(&sched.waitingGLock)
-	var wg, wgnext *waitingG
-	for wg = sched.waitingGCache; wg != nil; wg = wgnext {
-		wgnext = wg.next
-		wg.next = nil
-	}
+	wg := sched.waitingGCache
 	sched.waitingGCache = nil
 	unlock(&sched.waitingGLock)
-
-	// Clear central defer pool.
-	// Leave per-P pools alone, they have strictly bounded size.
-	lock(&sched.deferlock)
-	// disconnect cached list before dropping it on the floor,
+	// Disconnect cached list before dropping it on the floor,
 	// so that a dangling ref to one entry does not pin all of them.
-	var d, dlink *_defer
-	for d = sched.deferpool; d != nil; d = dlink {
-		dlink = d.link
-		d.link = nil
+	for wg != nil {
+		next := wg.next
+		wg.next = nil
+		wg = next
 	}
+
+	lock(&sched.deferlock)
+	d := sched.deferpool
 	sched.deferpool = nil
 	unlock(&sched.deferlock)
+	// Disconnect, for the same reason as above.
+	for d != nil {
+		link := d.link
+		d.link = nil
+		d = link
+	}
 }
 
 // Timing

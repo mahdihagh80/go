@@ -580,6 +580,63 @@ func BenchmarkReadMemStatsLatency(b *testing.B) {
 	b.ReportMetric(float64(latencies[len(latencies)*99/100]), "p99-ns")
 }
 
+// BenchmarkGCPauseWaitingGs measures the stop-the-world time of a GC
+// cycle that starts with many waitingGs on the central free list.
+func BenchmarkGCPauseWaitingGs(b *testing.B) {
+	for _, n := range []int{0, 1 << 12, 1 << 16, 1 << 20} {
+		b.Run(fmt.Sprintf("waitingGs=%d", n), func(b *testing.B) {
+			benchmarkGCPauseWaitingGs(b, n)
+		})
+	}
+}
+
+func benchmarkGCPauseWaitingGs(b *testing.B, n int) {
+	// Only the explicit GCs below.
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+
+	// A goroutine blocked in a select holds one waitingG per case.
+	const casesPerG = 64
+	c := make(chan struct{})
+	cases := make([]reflect.SelectCase, casesPerG)
+	for i := range cases {
+		cases[i] = reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(c)}
+	}
+
+	var ms runtime.MemStats
+	var pause uint64
+	for b.Loop() {
+		var ready, done sync.WaitGroup
+		for range n / casesPerG {
+			ready.Add(1)
+			done.Add(1)
+			go func() {
+				defer done.Done()
+				ready.Done()
+				reflect.Select(cases)
+			}()
+		}
+		ready.Wait()
+		if n > 0 {
+			// Give the goroutines time to block.
+			time.Sleep(50 * time.Millisecond)
+		}
+		// Wake all of them. They release far more waitingGs than
+		// the per-P caches hold, so the rest goes to the central
+		// free list.
+		close(c)
+		done.Wait()
+		c = make(chan struct{})
+		for i := range cases {
+			cases[i].Chan = reflect.ValueOf(c)
+		}
+
+		runtime.GC()
+		runtime.ReadMemStats(&ms)
+		pause += ms.PauseNs[(ms.NumGC+255)%256]
+	}
+	b.ReportMetric(float64(pause)/float64(b.N), "pause-ns/op")
+}
+
 func TestUserForcedGC(t *testing.T) {
 	// Test that runtime.GC() triggers a GC even if GOGC=off.
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
