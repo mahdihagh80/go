@@ -1417,9 +1417,13 @@ func GCTestPointerClass(p unsafe.Pointer) string {
 
 const Raceenabled = raceenabled
 
+// These two are variables in this fork (LK_GC_MARK_PERCENT, see lkgctune.go).
+var (
+	GCBackgroundUtilization = gcBackgroundUtilization
+	GCGoalUtilization       = gcGoalUtilization
+)
+
 const (
-	GCBackgroundUtilization            = gcBackgroundUtilization
-	GCGoalUtilization                  = gcGoalUtilization
 	DefaultHeapMinimum                 = defaultHeapMinimum
 	MemoryLimitHeapGoalHeadroomPercent = memoryLimitHeapGoalHeadroomPercent
 	MemoryLimitMinHeapGoalHeadroom     = memoryLimitMinHeapGoalHeadroom

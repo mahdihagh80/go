@@ -20,7 +20,7 @@ const (
 	// Increasing the goal utilization will shorten GC cycles as the GC
 	// has more resources behind it, lessening costs from the write barrier,
 	// but comes at the cost of increasing mutator latency.
-	gcGoalUtilization = gcBackgroundUtilization
+	// gcGoalUtilization is a var in lkgctune.go (LK_GC_MARK_PERCENT).
 
 	// gcBackgroundUtilization is the fixed CPU utilization for background
 	// marking. It must be <= gcGoalUtilization. The difference between
@@ -36,7 +36,7 @@ const (
 	// These two values are still kept separate however because they are
 	// distinct conceptually, and in previous iterations of the pacer the
 	// distinction was more important.
-	gcBackgroundUtilization = 0.25
+	// gcBackgroundUtilization is a var in lkgctune.go (LK_GC_MARK_PERCENT).
 
 	// gcCreditSlack is the amount of scan work credit that can
 	// accumulate locally before updating gcController.heapScanWork and,
@@ -53,7 +53,7 @@ const (
 	// gcOverAssistWork determines how many extra units of scan work a GC
 	// assist does when an assist happens. This amortizes the cost of an
 	// assist by pre-paying for this many bytes of future allocations.
-	gcOverAssistWork = 64 << 10
+	// gcOverAssistWork is a var in lkgctune.go (LK_GC_ASSIST_MIN_KIB).
 
 	// defaultHeapMinimum is the value of heapMinimum for GOGC==100.
 	defaultHeapMinimum = (goexperiment.HeapMinimum512KiBInt)*(512<<10) +
