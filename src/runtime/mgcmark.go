@@ -506,6 +506,13 @@ func gcAssistAlloc(gp *g) {
 		return
 	}
 
+	// LiveKit: no assists while memory in use is below LK_GC_ASSIST_OFF_BELOW
+	// of GOMEMLIMIT; the background mark workers finish the cycle alone.
+	if lkAssistOff() {
+		gp.gcAssistBytes = 0
+		return
+	}
+
 	if gp := getg(); gp.bubble != nil {
 		// Disassociate the G from its synctest bubble while allocating.
 		// This is less elegant than incrementing the group's active count,

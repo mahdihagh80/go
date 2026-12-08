@@ -910,6 +910,7 @@ func schedinit() {
 	}
 	finishDebugVarsSetup()
 	gcinit()
+	lkGCTuneInit() // LiveKit: LK_GC_* knobs, see lkgctune.go
 
 	// Allocate stack space that can be used when crashing due to bad stack
 	// conditions, e.g. morestack on g0.
