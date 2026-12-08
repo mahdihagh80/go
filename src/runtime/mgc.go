@@ -828,6 +828,10 @@ func gcStart(trigger gcTrigger) {
 	work.pauseNS = 0
 	work.mode = mode
 
+	// LiveKit: drop the central sudog free list here, while the world is still
+	// running, instead of in clearpools. See lkgcpause.go.
+	lkClearSudogCache()
+
 	now := nanotime()
 	work.tSweepTerm = now
 	var stw worldStop
@@ -2183,18 +2187,9 @@ func clearpools() {
 		atomicstorep(p, nil)
 	}
 
-	// Clear central sudog cache.
-	// Leave per-P caches alone, they have strictly bounded size.
-	// Disconnect cached list before dropping it on the floor,
-	// so that a dangling ref to one entry does not pin all of them.
-	lock(&sched.sudoglock)
-	var sg, sgnext *sudog
-	for sg = sched.sudogcache; sg != nil; sg = sgnext {
-		sgnext = sg.next
-		sg.next = nil
-	}
-	sched.sudogcache = nil
-	unlock(&sched.sudoglock)
+	// LiveKit: the central sudog cache is not cleared here, with the world
+	// stopped. gcStart clears it before stopping the world; see
+	// lkClearSudogCache in lkgcpause.go.
 
 	// Clear central defer pool.
 	// Leave per-P pools alone, they have strictly bounded size.
